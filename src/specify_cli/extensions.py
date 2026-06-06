@@ -1724,7 +1724,26 @@ def ensure_agent_context_extension(
                 f"bundled extension not found — installation may be incomplete. "
                 f"Run: {REINSTALL_COMMAND}",
             )
-        manager.install_from_directory(bundled, version or get_speckit_version())
+        # Preserve any pre-existing config: install_from_directory rmtree's the
+        # extension dir and copies the bundled template (which has an empty
+        # context_file and default markers), so a config already written by a
+        # caller — e.g. _update_init_options_for_integration — would be reset.
+        from . import (
+            _AGENT_CTX_EXT_CONFIG,
+            _load_agent_context_config,
+            _save_agent_context_config,
+        )
+        cfg_path = project_root / _AGENT_CTX_EXT_CONFIG
+        prev_config = _load_agent_context_config(project_root) if cfg_path.exists() else None
+        try:
+            manager.install_from_directory(bundled, version or get_speckit_version())
+        finally:
+            # Restore the pre-existing config even if install failed mid-way:
+            # install_from_directory rmtree's the extension dir before copying,
+            # so an error after that point would otherwise leave the caller's
+            # config permanently destroyed.
+            if prev_config is not None:
+                _save_agent_context_config(project_root, prev_config)
         return "installed", "extension installed"
     except Exception as exc:
         detail = str(exc).replace("\n", " ").strip()

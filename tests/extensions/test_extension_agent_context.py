@@ -483,3 +483,38 @@ class TestEnsureAgentContextExtension:
         assert second == "already-installed"
         assert detail == "already installed"
         assert self._registered(tmp_path)
+
+    def test_preserves_existing_config_across_backfill(self, tmp_path):
+        """A config written before the extension exists (e.g. by an integration
+        command) must survive install_from_directory's rmtree+copytree, which
+        would otherwise reset context_file to the bundled template's empty value.
+        """
+        from specify_cli.extensions import ensure_agent_context_extension
+
+        _write_ext_config(
+            tmp_path,
+            context_file="CLAUDE.md",
+            context_markers={"start": "<!-- A -->", "end": "<!-- B -->"},
+        )
+        status, _ = ensure_agent_context_extension(tmp_path)
+        assert status == "installed"
+        assert self._registered(tmp_path)
+        cfg = _load_agent_context_config(tmp_path)
+        assert cfg["context_file"] == "CLAUDE.md"
+        assert cfg["context_markers"] == {"start": "<!-- A -->", "end": "<!-- B -->"}
+
+    def test_existing_config_restored_when_install_fails(self, monkeypatch, tmp_path):
+        """install_from_directory rmtree's the dir before copying; if it then
+        raises, the caller's config must still be restored, not destroyed.
+        """
+        import specify_cli.extensions as ext
+
+        _write_ext_config(tmp_path, context_file="CLAUDE.md")
+        monkeypatch.setattr(
+            ext.ExtensionManager,
+            "install_from_directory",
+            lambda *a, **k: (_ for _ in ()).throw(OSError("disk full mid-copy")),
+        )
+        status, _ = ext.ensure_agent_context_extension(tmp_path)
+        assert status == "error"
+        assert _load_agent_context_config(tmp_path)["context_file"] == "CLAUDE.md"
