@@ -464,31 +464,12 @@ def register(app: typer.Typer) -> None:
                 # --- agent-context extension (bundled, auto-installed) ---
                 # Installed after init-options.json is written so that skill
                 # registration can read ai_skills + integration key.
-                try:
-                    from ..extensions import ExtensionManager as _ExtMgr
-                    bundled_ac = _locate_bundled_extension("agent-context")
-                    if bundled_ac:
-                        ac_mgr = _ExtMgr(project_path)
-                        if ac_mgr.registry.is_installed("agent-context"):
-                            tracker.complete("agent-context", "already installed")
-                        else:
-                            ac_mgr.install_from_directory(
-                                bundled_ac, get_speckit_version()
-                            )
-                            tracker.complete("agent-context", "extension installed")
-                    else:
-                        from ..extensions import REINSTALL_COMMAND as _ac_reinstall
-                        tracker.error(
-                            "agent-context",
-                            f"bundled extension not found — installation may be "
-                            f"incomplete. Run: {_ac_reinstall}",
-                        )
-                except Exception as ac_err:
-                    sanitized_ac = str(ac_err).replace('\n', ' ').strip()
-                    tracker.error(
-                        "agent-context",
-                        f"extension install failed: {sanitized_ac[:120]}",
-                    )
+                from ..extensions import ensure_agent_context_extension
+                ac_status, ac_detail = ensure_agent_context_extension(project_path)
+                if ac_status in ("installed", "already-installed"):
+                    tracker.complete("agent-context", ac_detail)
+                else:
+                    tracker.error("agent-context", ac_detail)
 
                 # Write context_file to the agent-context extension config
                 # AFTER the extension install (which copies the template config

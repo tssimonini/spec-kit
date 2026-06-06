@@ -269,6 +269,14 @@ def integration_switch(
             parsed_options=parsed_options,
         )
 
+        # Back-fill the bundled agent-context extension for projects that
+        # predate it, before re-registering so its command is wired to the
+        # new agent too.
+        from ..extensions import ensure_agent_context_extension
+        ac_status, ac_detail = ensure_agent_context_extension(project_root)
+        if ac_status not in ("installed", "already-installed"):
+            console.print(f"[yellow]agent-context: {ac_detail}[/yellow]")
+
         # Re-register extension commands for the new agent so that
         # previously-installed extensions are available in the new integration.
         try:
@@ -467,6 +475,13 @@ def integration_upgrade(
             _update_init_options_for_integration(project_root, integration, script_type=selected_script)
         else:
             _refresh_init_options_speckit_version(project_root)
+
+        # Back-fill the bundled agent-context extension for projects that
+        # predate it (init is otherwise the only path that installs it).
+        from ..extensions import ensure_agent_context_extension
+        ac_status, ac_detail = ensure_agent_context_extension(project_root)
+        if ac_status not in ("installed", "already-installed"):
+            console.print(f"[yellow]agent-context: {ac_detail}[/yellow]")
     except Exception as exc:
         # Don't teardown — setup overwrites in-place, so teardown would
         # delete files that were working before the upgrade.  Just report.

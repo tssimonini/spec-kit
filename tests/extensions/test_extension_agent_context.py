@@ -453,3 +453,33 @@ class TestCorruptExtensionConfig:
         start, end = i._resolve_context_markers(tmp_path)
         assert start == IntegrationBase.CONTEXT_MARKER_START
         assert end == IntegrationBase.CONTEXT_MARKER_END
+
+
+class TestEnsureAgentContextExtension:
+    """The shared back-fill helper installs + registers the extension once."""
+
+    def _registered(self, project_root: Path) -> bool:
+        from specify_cli.extensions import ExtensionManager
+
+        return ExtensionManager(project_root).registry.is_installed("agent-context")
+
+    def test_installs_and_registers_when_missing(self, tmp_path):
+        from specify_cli.extensions import ensure_agent_context_extension
+
+        assert not self._registered(tmp_path)
+        status, _ = ensure_agent_context_extension(tmp_path)
+        assert status == "installed"
+        assert self._registered(tmp_path)
+        # The full package is materialized, not just the config file.
+        ext_dir = tmp_path / ".specify" / "extensions" / "agent-context"
+        assert (ext_dir / "extension.yml").is_file()
+
+    def test_idempotent_when_already_installed(self, tmp_path):
+        from specify_cli.extensions import ensure_agent_context_extension
+
+        first, _ = ensure_agent_context_extension(tmp_path)
+        assert first == "installed"
+        second, detail = ensure_agent_context_extension(tmp_path)
+        assert second == "already-installed"
+        assert detail == "already installed"
+        assert self._registered(tmp_path)

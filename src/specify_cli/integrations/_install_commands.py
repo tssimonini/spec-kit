@@ -162,6 +162,13 @@ def integration_install(
         else:
             _refresh_init_options_speckit_version(project_root)
 
+        # Back-fill the bundled agent-context extension for projects that
+        # predate it (init is otherwise the only path that installs it).
+        from ..extensions import ensure_agent_context_extension
+        ac_status, ac_detail = ensure_agent_context_extension(project_root)
+        if ac_status not in ("installed", "already-installed"):
+            console.print(f"[yellow]agent-context: {ac_detail}[/yellow]")
+
     except Exception as exc:
         # Attempt rollback of any files written by setup
         try:
