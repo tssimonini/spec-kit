@@ -20,6 +20,7 @@ from ..integration_state import (
 from ._commands import integration_app
 from ._helpers import (
     _MANIFEST_READ_ERRORS,
+    _backfill_agent_context,
     _clear_init_options_for_integration,
     _cli_error_detail,
     _cli_phase_label,
@@ -164,10 +165,7 @@ def integration_install(
 
         # Back-fill the bundled agent-context extension for projects that
         # predate it (init is otherwise the only path that installs it).
-        from ..extensions import ensure_agent_context_extension
-        ac_status, ac_detail = ensure_agent_context_extension(project_root)
-        if ac_status not in ("installed", "already-installed"):
-            console.print(f"[yellow]agent-context: {ac_detail}[/yellow]")
+        _backfill_agent_context(project_root)
 
     except Exception as exc:
         # Attempt rollback of any files written by setup

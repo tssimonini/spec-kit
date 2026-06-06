@@ -1549,3 +1549,48 @@ class TestSwitchClearsMetadataAfterTeardown:
         opts_json = project / ".specify" / "init-options.json"
         opts = json.loads(opts_json.read_text(encoding="utf-8"))
         assert opts.get("ai") == "copilot"
+
+
+# ── agent-context back-fill ──────────────────────────────────────────
+
+
+class TestAgentContextBackfill:
+    """Projects that predate the bundled agent-context extension must get it
+    installed (not just an inert config) when managed via integration commands.
+    """
+
+    def _simulate_pre_extension(self, project):
+        """Drop the agent-context extension to mimic a project created before it
+        existed: remove the registry entry + package dir, leave an inert config
+        pointing at the active agent's context file."""
+        import shutil
+
+        from specify_cli import _save_agent_context_config
+
+        registry = project / ".specify" / "extensions" / ".registry"
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        data.get("extensions", {}).pop("agent-context", None)
+        registry.write_text(json.dumps(data), encoding="utf-8")
+        shutil.rmtree(project / ".specify" / "extensions" / "agent-context", ignore_errors=True)
+        _save_agent_context_config(project, {
+            "context_file": "CLAUDE.md",
+            "context_markers": {"start": "<!-- SPECKIT START -->", "end": "<!-- SPECKIT END -->"},
+        })
+
+    def test_install_backfills_extension_and_preserves_config(self, tmp_path):
+        from specify_cli import _load_agent_context_config
+        from specify_cli.extensions import ExtensionManager
+
+        project = _init_project(tmp_path, "claude")
+        self._simulate_pre_extension(project)
+        assert not ExtensionManager(project).registry.is_installed("agent-context")
+
+        result = _run_in_project(
+            project, ["integration", "install", "codex", "--script", "sh"]
+        )
+        assert result.exit_code == 0, result.output
+        # Extension is now actually installed/registered, not just configured.
+        assert ExtensionManager(project).registry.is_installed("agent-context")
+        assert (project / ".specify" / "extensions" / "agent-context" / "extension.yml").is_file()
+        # And the context_file the install wrote is not clobbered to "".
+        assert _load_agent_context_config(project)["context_file"] == "CLAUDE.md"

@@ -20,6 +20,7 @@ from ._commands import integration_app
 from ._helpers import (
     _MANIFEST_READ_ERRORS,
     _SharedTemplateRefreshError,
+    _backfill_agent_context,
     _clear_init_options_for_integration,
     _cli_error_detail,
     _cli_phase_label,
@@ -272,10 +273,7 @@ def integration_switch(
         # Back-fill the bundled agent-context extension for projects that
         # predate it, before re-registering so its command is wired to the
         # new agent too.
-        from ..extensions import ensure_agent_context_extension
-        ac_status, ac_detail = ensure_agent_context_extension(project_root)
-        if ac_status not in ("installed", "already-installed"):
-            console.print(f"[yellow]agent-context: {ac_detail}[/yellow]")
+        _backfill_agent_context(project_root)
 
         # Re-register extension commands for the new agent so that
         # previously-installed extensions are available in the new integration.
@@ -478,10 +476,7 @@ def integration_upgrade(
 
         # Back-fill the bundled agent-context extension for projects that
         # predate it (init is otherwise the only path that installs it).
-        from ..extensions import ensure_agent_context_extension
-        ac_status, ac_detail = ensure_agent_context_extension(project_root)
-        if ac_status not in ("installed", "already-installed"):
-            console.print(f"[yellow]agent-context: {ac_detail}[/yellow]")
+        _backfill_agent_context(project_root)
     except Exception as exc:
         # Don't teardown — setup overwrites in-place, so teardown would
         # delete files that were working before the upgrade.  Just report.
