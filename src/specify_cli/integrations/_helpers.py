@@ -389,6 +389,7 @@ def _set_default_integration(
 
     _write_integration_json(project_root, key, installed_keys, settings)
     _update_init_options_for_integration(project_root, integration, script_type=resolved_script)
+    _backfill_agent_context(project_root)
 
 
 def _set_default_integration_or_exit(*args: Any, **kwargs: Any) -> None:

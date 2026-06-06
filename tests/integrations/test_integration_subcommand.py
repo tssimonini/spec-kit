@@ -1594,3 +1594,42 @@ class TestAgentContextBackfill:
         assert (project / ".specify" / "extensions" / "agent-context" / "extension.yml").is_file()
         # And the context_file the install wrote is not clobbered to "".
         assert _load_agent_context_config(project)["context_file"] == "CLAUDE.md"
+
+    def test_switch_to_installed_target_backfills_extension_and_preserves_config(self, tmp_path):
+        from specify_cli import _load_agent_context_config
+        from specify_cli.extensions import ExtensionManager
+
+        project = _init_project(tmp_path, "claude")
+        install = _run_in_project(
+            project, ["integration", "install", "codex", "--script", "sh"]
+        )
+        assert install.exit_code == 0, install.output
+        self._simulate_pre_extension(project)
+        assert not ExtensionManager(project).registry.is_installed("agent-context")
+
+        result = _run_in_project(project, ["integration", "switch", "codex"])
+        assert result.exit_code == 0, result.output
+        # Switching to an already-installed target takes an early-return path,
+        # but it still manages the agent-context config and must back-fill the
+        # actual bundled extension package.
+        assert ExtensionManager(project).registry.is_installed("agent-context")
+        assert (
+            project / ".specify" / "extensions" / "agent-context" / "extension.yml"
+        ).is_file()
+        assert _load_agent_context_config(project)["context_file"] == "AGENTS.md"
+
+    def test_switch_same_default_backfills_extension(self, tmp_path):
+        from specify_cli import _load_agent_context_config
+        from specify_cli.extensions import ExtensionManager
+
+        project = _init_project(tmp_path, "claude")
+        self._simulate_pre_extension(project)
+        assert not ExtensionManager(project).registry.is_installed("agent-context")
+
+        result = _run_in_project(project, ["integration", "switch", "claude"])
+        assert result.exit_code == 0, result.output
+        assert ExtensionManager(project).registry.is_installed("agent-context")
+        assert (
+            project / ".specify" / "extensions" / "agent-context" / "extension.yml"
+        ).is_file()
+        assert _load_agent_context_config(project)["context_file"] == "CLAUDE.md"

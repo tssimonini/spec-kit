@@ -93,6 +93,7 @@ def integration_switch(
                 "shared infrastructure refreshed."
             )
             raise typer.Exit(0)
+        _backfill_agent_context(project_root)
         console.print(f"[yellow]Integration '{target}' is already the default integration. Nothing to switch.[/yellow]")
         raise typer.Exit(0)
 
@@ -269,11 +270,6 @@ def integration_switch(
             raw_options=raw_options,
             parsed_options=parsed_options,
         )
-
-        # Back-fill the bundled agent-context extension for projects that
-        # predate it, before re-registering so its command is wired to the
-        # new agent too.
-        _backfill_agent_context(project_root)
 
         # Re-register extension commands for the new agent so that
         # previously-installed extensions are available in the new integration.
