@@ -8,8 +8,8 @@
 # validated absolute project root, or prints an error and returns 1. Strict by
 # design: must exist and contain .specify/, with no silent fallback.
 #
-# Byte-identical copy of resolve_specify_init_dir in scripts/bash/common.sh — the
-# git extension can run without the core scripts installed; keep the two in sync.
+# Keep this contract aligned with scripts/bash/common.sh. The git extension can
+# run without the core scripts installed.
 resolve_specify_init_dir() {
     local init_root
     if ! init_root="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then

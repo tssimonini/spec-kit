@@ -33,9 +33,8 @@ function Find-SpecifyRoot {
 # contain .specify/, with no silent fallback. (An empty string is falsy, so the
 # caller's `if ($env:SPECIFY_INIT_DIR)` guard treats empty as unset.)
 #
-# Single source of truth for the SPECIFY_INIT_DIR contract; the git and
-# agent-context extensions carry a byte-identical copy because they can run
-# without the core scripts installed. Keep the three in sync.
+# Keep this contract aligned with standalone extension helpers: git and
+# agent-context can run without the core scripts installed.
 function Resolve-SpecifyInitDir {
     $initDir = $env:SPECIFY_INIT_DIR
     # Normalize: relative paths resolve against the current directory.

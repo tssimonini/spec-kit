@@ -8,8 +8,8 @@
 # validated project root, or writes an error and exits 1. Strict by design: must
 # exist and contain .specify/, with no silent fallback.
 #
-# Byte-identical copy of Resolve-SpecifyInitDir in scripts/powershell/common.ps1
-# -- the git extension can run without the core scripts installed; keep in sync.
+# Keep this contract aligned with scripts/powershell/common.ps1. The git
+# extension can run without the core scripts installed.
 function Resolve-SpecifyInitDir {
     $initDir = $env:SPECIFY_INIT_DIR
     if (-not [System.IO.Path]::IsPathRooted($initDir)) {

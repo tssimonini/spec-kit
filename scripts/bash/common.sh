@@ -33,9 +33,8 @@ find_specify_root() {
 # must exist and contain .specify/, with no silent fallback to cwd or the git
 # toplevel (which would silently write to the wrong project's specs/).
 #
-# This is the single source of truth for the SPECIFY_INIT_DIR contract. The git
-# and agent-context extensions carry a byte-identical copy because they can run
-# without the core scripts installed; keep the three in sync.
+# Keep this contract aligned with standalone extension helpers: git and
+# agent-context can run without the core scripts installed.
 resolve_specify_init_dir() {
     local init_root
     # Normalize: relative paths resolve against $(pwd); a trailing slash collapses.

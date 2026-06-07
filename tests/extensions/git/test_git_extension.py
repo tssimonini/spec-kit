@@ -337,6 +337,32 @@ class TestCreateFeatureBash:
         assert data.get("DRY_RUN") is True
         assert not (project / "specs" / data["BRANCH_NAME"]).exists()
 
+    def test_specify_init_dir_falls_back_when_core_common_is_legacy(self, tmp_path: Path):
+        """Extension-local git-common handles SPECIFY_INIT_DIR with old core scripts."""
+        repo = tmp_path / "repo"
+        project = _setup_project(repo / "member", git=False)
+        (project / "scripts" / "bash" / "common.sh").write_text(
+            "#!/usr/bin/env bash\n"
+            "get_repo_root() { pwd; }\n"
+            "has_git() { return 1; }\n",
+            encoding="utf-8",
+        )
+
+        script = project / ".specify" / "extensions" / "git" / "scripts" / "bash" / "create-new-feature.sh"
+        env = {**os.environ, **_GIT_ENV, "SPECIFY_INIT_DIR": "member"}
+        result = subprocess.run(
+            ["bash", str(script), "--json", "--dry-run", "--short-name", "compat", "Compat feature"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert "command not found" not in result.stderr
+        data = json.loads(result.stdout)
+        assert data["BRANCH_NAME"] == "001-compat"
+
 
 @pytest.mark.skipif(not HAS_PWSH, reason="pwsh not available")
 class TestCreateFeaturePowerShell:
@@ -376,6 +402,42 @@ class TestCreateFeaturePowerShell:
         data = json.loads(json_line[-1])
         assert "BRANCH_NAME" in data
         assert "FEATURE_NUM" in data
+
+    def test_specify_init_dir_falls_back_when_core_common_is_legacy(self, tmp_path: Path):
+        """Extension-local git-common handles SPECIFY_INIT_DIR with old core scripts."""
+        repo = tmp_path / "repo"
+        project = _setup_project(repo / "member", git=False)
+        (project / "scripts" / "powershell" / "common.ps1").write_text(
+            "function Get-RepoRoot { return (Get-Location).Path }\n"
+            "function Test-HasGit { return $false }\n",
+            encoding="utf-8",
+        )
+
+        script = project / ".specify" / "extensions" / "git" / "scripts" / "powershell" / "create-new-feature.ps1"
+        env = {**os.environ, **_GIT_ENV, "SPECIFY_INIT_DIR": "member"}
+        result = subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-File",
+                str(script),
+                "-Json",
+                "-DryRun",
+                "-ShortName",
+                "compat",
+                "Compat feature",
+            ],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        json_line = [ln for ln in result.stdout.splitlines() if ln.strip().startswith("{")]
+        assert json_line, f"No JSON in output: {result.stdout}"
+        data = json.loads(json_line[-1])
+        assert data["BRANCH_NAME"] == "001-compat"
 
 
 # ── auto-commit.sh Tests ─────────────────────────────────────────────────────
