@@ -133,7 +133,10 @@ get_current_branch() {
 has_git() {
     # First check if git command is available (before calling get_repo_root which may use git)
     command -v git >/dev/null 2>&1 || return 1
-    local repo_root=$(get_repo_root)
+    # Split decl/assignment so a SPECIFY_INIT_DIR validation failure in
+    # get_repo_root propagates instead of being masked by `local`.
+    local repo_root
+    repo_root=$(get_repo_root) || return 1
     # Check if .git exists (directory or file for worktrees/submodules)
     [ -e "$repo_root/.git" ] || return 1
     # Verify it's actually a valid git work tree
@@ -282,7 +285,8 @@ get_feature_paths() {
     # get_repo_root propagates as a hard error instead of being masked by `local`.
     local repo_root
     repo_root=$(get_repo_root) || return 1
-    local current_branch=$(get_current_branch)
+    local current_branch
+    current_branch=$(get_current_branch) || return 1
     local has_git_repo="false"
 
     if has_git; then

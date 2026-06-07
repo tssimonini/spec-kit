@@ -9,6 +9,7 @@ cwd or the git toplevel.
 See proposals/monorepo-support and github/spec-kit discussion #2834.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -36,6 +37,12 @@ AGENT_CONTEXT_PS = (
     / "scripts"
     / "powershell"
     / "update-agent-context.ps1"
+)
+GIT_CREATE_FEATURE_SH = (
+    PROJECT_ROOT / "extensions" / "git" / "scripts" / "bash" / "create-new-feature.sh"
+)
+GIT_AUTO_COMMIT_SH = (
+    PROJECT_ROOT / "extensions" / "git" / "scripts" / "bash" / "auto-commit.sh"
 )
 
 HAS_PWSH = shutil.which("pwsh") is not None
@@ -322,6 +329,82 @@ def test_agent_context_invalid_init_dir_errors_no_fallback(tmp_path: Path) -> No
     assert result.returncode != 0
     assert "does not point to an existing directory" in result.stderr
     assert not (cwd_proj / "ROOT.md").exists()
+
+
+# ── Bash: bundled Git extension entrypoint ──────────────────────────────────
+
+
+def _bash_git_create(
+    args: list[str], cwd: Path, env: dict[str, str]
+) -> subprocess.CompletedProcess:
+    """Run the bundled git extension's create-new-feature.sh (the real
+    /speckit.specify before_specify entrypoint)."""
+    return subprocess.run(
+        ["bash", str(GIT_CREATE_FEATURE_SH), *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+def _json_line(stdout: str) -> dict | None:
+    for line in stdout.splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            return json.loads(line)
+    return None
+
+
+@requires_bash
+def test_git_ext_create_feature_numbers_from_target(tmp_path: Path) -> None:
+    """P8: the git extension's feature creation numbers from the SPECIFY_INIT_DIR
+    project, not the cwd project."""
+    (tmp_path / "specs" / "008-cwd").mkdir(parents=True)  # cwd project's specs
+    web = _make_project(tmp_path, "web")
+    (web / ".specify" / "templates").mkdir(parents=True, exist_ok=True)
+    (web / ".specify" / "templates" / "spec-template.md").write_text("# Spec: [FEATURE]\n")
+    (web / "specs" / "005-existing").mkdir(parents=True)
+
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": str(web)}
+    result = _bash_git_create(["--json", "next thing"], cwd=tmp_path, env=env)
+    assert result.returncode == 0, result.stderr
+    data = _json_line(result.stdout)
+    assert data is not None and data["FEATURE_NUM"] == "006"  # 005 in web → 006, not 009
+
+
+@requires_bash
+def test_git_ext_create_feature_invalid_init_dir_errors(tmp_path: Path) -> None:
+    """N7: the git extension hard-errors on an invalid SPECIFY_INIT_DIR with no
+    fallback to the cwd/git-toplevel project."""
+    web = _make_project(tmp_path, "web")  # valid project at cwd
+    (web / "specs" / "001-cwd").mkdir(parents=True)
+    missing = tmp_path / "does_not_exist"
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": str(missing)}
+    result = _bash_git_create(["--json", "x"], cwd=web, env=env)
+    assert result.returncode != 0
+    assert "does not point to an existing directory" in result.stderr
+    assert _json_line(result.stdout) is None
+
+
+@requires_bash
+def test_git_ext_auto_commit_invalid_init_dir_errors(tmp_path: Path) -> None:
+    """N8: the git extension auto-commit hook hard-errors on an invalid
+    SPECIFY_INIT_DIR rather than committing in the cwd project."""
+    web = _make_project(tmp_path, "web")  # valid project at cwd
+    missing = tmp_path / "does_not_exist"
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": str(missing)}
+    result = subprocess.run(
+        ["bash", str(GIT_AUTO_COMMIT_SH), "after_specify"],
+        cwd=web,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert result.returncode != 0
+    assert "does not point to an existing directory" in result.stderr
 
 
 # ── PowerShell mirror (skipped when no PowerShell, incl. CI) ─────────────────
