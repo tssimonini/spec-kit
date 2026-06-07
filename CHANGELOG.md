@@ -2,6 +2,12 @@
 
 <!-- insert new changelog below this comment -->
 
+## [Unreleased]
+
+### Added
+
+- feat(scripts): add `SPECIFY_INIT_DIR` to target a member project from outside its directory (e.g. a monorepo root) without `cd`, for non-interactive / CI use (#2834)
+
 ## [0.9.5] - 2026-06-05
 
 ### Changed

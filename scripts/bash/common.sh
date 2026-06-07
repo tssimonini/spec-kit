@@ -27,6 +27,29 @@ find_specify_root() {
 # Get repository root, prioritizing .specify directory over git
 # This prevents using a parent git repo when spec-kit is initialized in a subdirectory
 get_repo_root() {
+    # Explicit project override for non-interactive / CI use (e.g. running a
+    # Spec Kit command against a member project from a monorepo root without cd).
+    # SPECIFY_INIT_DIR names the project root: the directory *containing* .specify/.
+    # Strict by design: it must exist and contain .specify/. On failure we error
+    # and never fall back to cwd or the git toplevel, which would silently write
+    # to the wrong project's specs/.
+    if [[ -n "${SPECIFY_INIT_DIR:-}" ]]; then
+        local init_root
+        # Normalize (relative paths resolve against $(pwd); trailing slash collapses).
+        # CDPATH="" so a relative value cannot be resolved against the caller's
+        # CDPATH (which would also echo to stdout and corrupt the captured path).
+        if ! init_root="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
+            echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
+            return 1
+        fi
+        if [[ ! -d "$init_root/.specify" ]]; then
+            echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $init_root" >&2
+            return 1
+        fi
+        echo "$init_root"
+        return 0
+    fi
+
     # First, look for .specify directory (spec-kit's own marker)
     local specify_root
     if specify_root=$(find_specify_root); then
@@ -54,7 +77,10 @@ get_current_branch() {
     fi
 
     # Then check git if available at the spec-kit root (not parent)
-    local repo_root=$(get_repo_root)
+    # Split decl/assignment so a SPECIFY_INIT_DIR validation failure in
+    # get_repo_root propagates instead of being masked by `local`.
+    local repo_root
+    repo_root=$(get_repo_root) || return 1
     if has_git; then
         git -C "$repo_root" rev-parse --abbrev-ref HEAD
         return
@@ -252,7 +278,10 @@ find_feature_dir_by_prefix() {
 }
 
 get_feature_paths() {
-    local repo_root=$(get_repo_root)
+    # Split decl/assignment so a SPECIFY_INIT_DIR validation failure in
+    # get_repo_root propagates as a hard error instead of being masked by `local`.
+    local repo_root
+    repo_root=$(get_repo_root) || return 1
     local current_branch=$(get_current_branch)
     local has_git_repo="false"
 
