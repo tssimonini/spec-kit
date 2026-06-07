@@ -7,6 +7,7 @@
 ### Added
 
 - feat(scripts): add `SPECIFY_INIT_DIR` to target a member project from outside its directory (e.g. a monorepo root) without `cd`, for non-interactive / CI use (#2834)
+- feat(extensions): honor `SPECIFY_INIT_DIR` in the agent-context extension's `update-agent-context` scripts, so context updates target the selected project (#2834)
 
 ## [0.9.5] - 2026-06-05
 
