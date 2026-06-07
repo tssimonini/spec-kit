@@ -3,6 +3,26 @@
 # Extracted from scripts/bash/common.sh — contains only git-specific
 # branch validation and detection logic.
 
+# Resolve an explicit SPECIFY_INIT_DIR project override (the directory that
+# *contains* .specify/). Precondition: SPECIFY_INIT_DIR is non-empty. Echoes the
+# validated absolute project root, or prints an error and returns 1. Strict by
+# design: must exist and contain .specify/, with no silent fallback.
+#
+# Byte-identical copy of resolve_specify_init_dir in scripts/bash/common.sh — the
+# git extension can run without the core scripts installed; keep the two in sync.
+resolve_specify_init_dir() {
+    local init_root
+    if ! init_root="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
+        echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
+        return 1
+    fi
+    if [[ ! -d "$init_root/.specify" ]]; then
+        echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $init_root" >&2
+        return 1
+    fi
+    printf '%s\n' "$init_root"
+}
+
 # Check if we have git available at the repo root
 has_git() {
     local repo_root="${1:-$(pwd)}"

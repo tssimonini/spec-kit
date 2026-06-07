@@ -27,23 +27,12 @@ function Find-ProjectRoot {
 }
 
 # SPECIFY_INIT_DIR (explicit project override for non-interactive / CI use) wins,
-# with the strict contract from core scripts/powershell/common.ps1: it must exist
-# and contain .specify/, else hard error with no silent fallback.
+# with the strict contract from Resolve-SpecifyInitDir (git-common.ps1): it must
+# exist and contain .specify/, else hard error with no silent fallback. Otherwise
+# keep the previous script-relative / cwd resolution unchanged.
 if ($env:SPECIFY_INIT_DIR) {
-    $initDir = $env:SPECIFY_INIT_DIR
-    if (-not [System.IO.Path]::IsPathRooted($initDir)) {
-        $initDir = Join-Path (Get-Location).Path $initDir
-    }
-    $resolved = Resolve-Path -LiteralPath $initDir -ErrorAction SilentlyContinue
-    if (-not $resolved) {
-        [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $($env:SPECIFY_INIT_DIR)")
-        exit 1
-    }
-    $repoRoot = $resolved.Path
-    if (-not (Test-Path -LiteralPath (Join-Path $repoRoot '.specify') -PathType Container)) {
-        [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $repoRoot")
-        exit 1
-    }
+    . (Join-Path $PSScriptRoot 'git-common.ps1')
+    $repoRoot = Resolve-SpecifyInitDir
 } else {
     $repoRoot = Find-ProjectRoot -StartDir $PSScriptRoot
     if (-not $repoRoot) { $repoRoot = Get-Location }

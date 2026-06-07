@@ -3,6 +3,31 @@
 # Extracted from scripts/powershell/common.ps1 -- contains only git-specific
 # branch validation and detection logic.
 
+# Resolve an explicit SPECIFY_INIT_DIR project override (the directory that
+# *contains* .specify/). Precondition: $env:SPECIFY_INIT_DIR is set. Returns the
+# validated project root, or writes an error and exits 1. Strict by design: must
+# exist and contain .specify/, with no silent fallback.
+#
+# Byte-identical copy of Resolve-SpecifyInitDir in scripts/powershell/common.ps1
+# -- the git extension can run without the core scripts installed; keep in sync.
+function Resolve-SpecifyInitDir {
+    $initDir = $env:SPECIFY_INIT_DIR
+    if (-not [System.IO.Path]::IsPathRooted($initDir)) {
+        $initDir = Join-Path (Get-Location).Path $initDir
+    }
+    $resolved = Resolve-Path -LiteralPath $initDir -ErrorAction SilentlyContinue
+    if (-not $resolved) {
+        [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $($env:SPECIFY_INIT_DIR)")
+        exit 1
+    }
+    $initRoot = $resolved.Path
+    if (-not (Test-Path -LiteralPath (Join-Path $initRoot '.specify') -PathType Container)) {
+        [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $initRoot")
+        exit 1
+    }
+    return $initRoot
+}
+
 function Test-HasGit {
     param([string]$RepoRoot = (Get-Location))
     try {

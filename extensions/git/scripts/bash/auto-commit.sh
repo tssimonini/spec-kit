@@ -29,18 +29,12 @@ _find_project_root() {
 }
 
 # SPECIFY_INIT_DIR (explicit project override for non-interactive / CI use) wins,
-# with the same strict contract as core scripts/bash/common.sh: it must exist and
-# contain .specify/, else hard error with no silent fallback. Otherwise keep the
-# previous script-relative / cwd resolution.
+# with the strict contract from resolve_specify_init_dir (git-common.sh): it must
+# exist and contain .specify/, else hard error with no silent fallback. Otherwise
+# keep the previous script-relative / cwd resolution unchanged.
 if [ -n "${SPECIFY_INIT_DIR:-}" ]; then
-    if ! REPO_ROOT="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
-        echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
-        exit 1
-    fi
-    if [ ! -d "$REPO_ROOT/.specify" ]; then
-        echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $REPO_ROOT" >&2
-        exit 1
-    fi
+    source "$SCRIPT_DIR/git-common.sh"
+    REPO_ROOT=$(resolve_specify_init_dir) || exit 1
 else
     REPO_ROOT=$(_find_project_root "$SCRIPT_DIR") || REPO_ROOT="$(pwd)"
 fi

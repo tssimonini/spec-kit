@@ -24,30 +24,41 @@ find_specify_root() {
     return 1
 }
 
+# Resolve an explicit SPECIFY_INIT_DIR project override (the directory that
+# *contains* .specify/), for non-interactive / CI use — e.g. running a Spec Kit
+# command against a member project from a monorepo root without cd.
+#
+# Precondition: SPECIFY_INIT_DIR is non-empty. Echoes the validated absolute
+# project root, or prints an error and returns 1. Strict by design: the path
+# must exist and contain .specify/, with no silent fallback to cwd or the git
+# toplevel (which would silently write to the wrong project's specs/).
+#
+# This is the single source of truth for the SPECIFY_INIT_DIR contract. The git
+# and agent-context extensions carry a byte-identical copy because they can run
+# without the core scripts installed; keep the three in sync.
+resolve_specify_init_dir() {
+    local init_root
+    # Normalize: relative paths resolve against $(pwd); a trailing slash collapses.
+    # CDPATH="" so a relative value cannot be resolved against the caller's CDPATH
+    # (which would also echo to stdout and corrupt the captured path).
+    if ! init_root="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
+        echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
+        return 1
+    fi
+    if [[ ! -d "$init_root/.specify" ]]; then
+        echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $init_root" >&2
+        return 1
+    fi
+    printf '%s\n' "$init_root"
+}
+
 # Get repository root, prioritizing .specify directory over git
 # This prevents using a parent git repo when spec-kit is initialized in a subdirectory
 get_repo_root() {
-    # Explicit project override for non-interactive / CI use (e.g. running a
-    # Spec Kit command against a member project from a monorepo root without cd).
-    # SPECIFY_INIT_DIR names the project root: the directory *containing* .specify/.
-    # Strict by design: it must exist and contain .specify/. On failure we error
-    # and never fall back to cwd or the git toplevel, which would silently write
-    # to the wrong project's specs/.
+    # Explicit project override wins (see resolve_specify_init_dir).
     if [[ -n "${SPECIFY_INIT_DIR:-}" ]]; then
-        local init_root
-        # Normalize (relative paths resolve against $(pwd); trailing slash collapses).
-        # CDPATH="" so a relative value cannot be resolved against the caller's
-        # CDPATH (which would also echo to stdout and corrupt the captured path).
-        if ! init_root="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
-            echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
-            return 1
-        fi
-        if [[ ! -d "$init_root/.specify" ]]; then
-            echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $init_root" >&2
-            return 1
-        fi
-        echo "$init_root"
-        return 0
+        resolve_specify_init_dir
+        return
     fi
 
     # First, look for .specify directory (spec-kit's own marker)

@@ -24,32 +24,43 @@ function Find-SpecifyRoot {
     }
 }
 
+# Resolve an explicit SPECIFY_INIT_DIR project override (the directory that
+# *contains* .specify/), for non-interactive / CI use — e.g. running a Spec Kit
+# command against a member project from a monorepo root without cd.
+#
+# Precondition: $env:SPECIFY_INIT_DIR is set. Returns the validated project root,
+# or writes an error and exits 1. Strict by design: the path must exist and
+# contain .specify/, with no silent fallback. (An empty string is falsy, so the
+# caller's `if ($env:SPECIFY_INIT_DIR)` guard treats empty as unset.)
+#
+# Single source of truth for the SPECIFY_INIT_DIR contract; the git and
+# agent-context extensions carry a byte-identical copy because they can run
+# without the core scripts installed. Keep the three in sync.
+function Resolve-SpecifyInitDir {
+    $initDir = $env:SPECIFY_INIT_DIR
+    # Normalize: relative paths resolve against the current directory.
+    if (-not [System.IO.Path]::IsPathRooted($initDir)) {
+        $initDir = Join-Path (Get-Location).Path $initDir
+    }
+    $resolved = Resolve-Path -LiteralPath $initDir -ErrorAction SilentlyContinue
+    if (-not $resolved) {
+        [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $($env:SPECIFY_INIT_DIR)")
+        exit 1
+    }
+    $initRoot = $resolved.Path
+    if (-not (Test-Path -LiteralPath (Join-Path $initRoot '.specify') -PathType Container)) {
+        [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $initRoot")
+        exit 1
+    }
+    return $initRoot
+}
+
 # Get repository root, prioritizing .specify directory over git
 # This prevents using a parent git repo when spec-kit is initialized in a subdirectory
 function Get-RepoRoot {
-    # Explicit project override for non-interactive / CI use (e.g. running a
-    # Spec Kit command against a member project from a monorepo root without cd).
-    # SPECIFY_INIT_DIR names the project root: the directory *containing* .specify/.
-    # Strict by design: it must exist and contain .specify/. On failure we error
-    # and never fall back to cwd or the git toplevel, which would silently write
-    # to the wrong project's specs/. (Empty string is treated as unset.)
+    # Explicit project override wins (see Resolve-SpecifyInitDir).
     if ($env:SPECIFY_INIT_DIR) {
-        $initDir = $env:SPECIFY_INIT_DIR
-        # Normalize: relative paths resolve against the current directory.
-        if (-not [System.IO.Path]::IsPathRooted($initDir)) {
-            $initDir = Join-Path (Get-Location).Path $initDir
-        }
-        $resolved = Resolve-Path -LiteralPath $initDir -ErrorAction SilentlyContinue
-        if (-not $resolved) {
-            [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $($env:SPECIFY_INIT_DIR)")
-            exit 1
-        }
-        $initRoot = $resolved.Path
-        if (-not (Test-Path -LiteralPath (Join-Path $initRoot '.specify') -PathType Container)) {
-            [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $initRoot")
-            exit 1
-        }
-        return $initRoot
+        return (Resolve-SpecifyInitDir)
     }
 
     # First, look for .specify directory (spec-kit's own marker)

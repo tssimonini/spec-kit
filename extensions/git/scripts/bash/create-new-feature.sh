@@ -235,19 +235,12 @@ if [ "$_common_loaded" != "true" ]; then
 fi
 
 # Resolve repository root. SPECIFY_INIT_DIR (explicit project override for
-# non-interactive / CI use) wins, with the same strict contract as core
-# scripts/bash/common.sh: it must exist and contain .specify/, else hard error
-# with no silent fallback to cwd or the git toplevel. Checked inline so it is
-# honored regardless of which common.sh variant (core or git-common.sh) loaded.
+# non-interactive / CI use) wins, with the strict contract from
+# resolve_specify_init_dir (provided by core common.sh or git-common.sh,
+# whichever was sourced above): it must exist and contain .specify/, else hard
+# error with no silent fallback to cwd or the git toplevel.
 if [ -n "${SPECIFY_INIT_DIR:-}" ]; then
-    if ! REPO_ROOT="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
-        echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
-        exit 1
-    fi
-    if [ ! -d "$REPO_ROOT/.specify" ]; then
-        echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $REPO_ROOT" >&2
-        exit 1
-    fi
+    REPO_ROOT=$(resolve_specify_init_dir) || exit 1
 elif type get_repo_root >/dev/null 2>&1; then
     REPO_ROOT=$(get_repo_root)
 elif git rev-parse --show-toplevel >/dev/null 2>&1; then
