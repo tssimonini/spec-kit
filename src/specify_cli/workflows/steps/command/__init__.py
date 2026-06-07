@@ -104,7 +104,13 @@ class CommandStep(StepBase):
             )
             if preview_note:
                 message_body += f"\n         {preview_note}"
+            # Publish on both ``message`` (the original key the CLI's
+            # earlier dry-run loop read) and ``dry_run_message`` (the
+            # key GateStep adopted, which the CLI now prefers). Keeping
+            # the two in lockstep avoids special-casing per step type
+            # in the rendering loop.
             output["message"] = message_body
+            output["dry_run_message"] = message_body
             return StepResult(
                 status=StepStatus.COMPLETED,
                 output=output,

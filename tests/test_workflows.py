@@ -717,7 +717,11 @@ class TestCommandStep:
         assert result.output["input"]["args"] == "login"
         # No AI call was made (shutil.which would fail anyway, but dry_run short-circuits before that)
         assert "invoke_command" in result.output
+        # The DRY RUN preview is published on both ``message`` and
+        # ``dry_run_message`` so the CLI's render loop can prefer the
+        # latter without per-step-type special-casing.
         assert "DRY RUN" in result.output["message"]
+        assert result.output["dry_run_message"] == result.output["message"]
 
 
 class TestPromptStep:
@@ -1018,6 +1022,32 @@ class TestGateStep:
             assert result.status == StepStatus.COMPLETED
             assert result.output["options"] == []
             assert result.output["choice"] is None
+
+    def test_interactive_path_fails_on_empty_options(self, tmp_path, monkeypatch):
+        """A workflow that bypassed validation and produced
+        ``options=[]`` would crash the prompt loop with an IndexError
+        in the non-dry-run interactive path.  GateStep must fail
+        loudly with a clear message instead."""
+        from specify_cli.workflows.steps import gate as gate_mod
+        from specify_cli.workflows.steps.gate import GateStep
+        from specify_cli.workflows.base import StepContext, StepStatus
+
+        # Force the interactive branch (not the non-interactive PAUSED
+        # fallback). Patch on the module's ``sys`` binding so the gate
+        # code resolves the patch even when pytest replaces
+        # ``sys.stdin`` for capture.
+        monkeypatch.setattr(gate_mod.sys.stdin, "isatty", lambda: True)
+        step = GateStep()
+        ctx = StepContext()
+        config = {
+            "id": "review",
+            "message": "Review the spec.",
+            "options": None,  # gets normalized to []
+        }
+        result = step.execute(config, ctx)
+        assert result.status == StepStatus.FAILED
+        assert "no options" in (result.error or "")
+
     def test_interactive_prompt_renders_show_file(self, tmp_path, monkeypatch, capsys):
         from specify_cli.workflows.steps.gate import GateStep
         from specify_cli.workflows.base import StepContext, StepStatus

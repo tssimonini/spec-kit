@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import collections.abc
 import re
 import sys
 from pathlib import Path
@@ -47,8 +48,6 @@ class GateStep(StepBase):
         # raise on a dict. Accept any ``Sequence`` (list, tuple, etc.)
         # other than ``str`` (which is itself a Sequence of chars but
         # never a meaningful list of gate options).
-        import collections.abc
-
         raw_options = config.get("options", ["approve", "reject"])
         if isinstance(raw_options, collections.abc.Sequence) and not isinstance(
             raw_options, (str, bytes)
@@ -112,6 +111,21 @@ class GateStep(StepBase):
         # Non-interactive: pause for later resume (the file is not read here)
         if not sys.stdin.isatty():
             return StepResult(status=StepStatus.PAUSED, output=output)
+
+        # Empty options would crash ``_prompt`` (it indexes the list to
+        # format ``Choose [1-N]`` and to pick the default on EOF). A
+        # workflow that bypassed validation and produced ``options=[]``
+        # is a clear authoring error — fail loudly here rather than
+        # masking it as an IndexError deep inside the prompt loop.
+        if not options:
+            return StepResult(
+                status=StepStatus.FAILED,
+                output=output,
+                error=(
+                    f"Gate step {config.get('id', '?')!r} has no options; "
+                    "interactive path cannot proceed."
+                ),
+            )
 
         # Interactive: prompt the user. ``show_file`` contents are folded
         # into the displayed message so the operator can review the
