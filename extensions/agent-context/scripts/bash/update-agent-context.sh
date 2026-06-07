@@ -16,7 +16,25 @@
 
 set -euo pipefail
 
-PROJECT_ROOT="$(pwd)"
+resolve_project_root() {
+  if [[ -n "${SPECIFY_INIT_DIR:-}" ]]; then
+    local init_root
+    if ! init_root="$(CDPATH="" cd -- "$SPECIFY_INIT_DIR" 2>/dev/null && pwd)"; then
+      echo "ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $SPECIFY_INIT_DIR" >&2
+      exit 1
+    fi
+    if [[ ! -d "$init_root/.specify" ]]; then
+      echo "ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $init_root" >&2
+      exit 1
+    fi
+    printf '%s\n' "$init_root"
+    return
+  fi
+
+  pwd
+}
+
+PROJECT_ROOT="$(resolve_project_root)"
 EXT_CONFIG="$PROJECT_ROOT/.specify/extensions/agent-context/agent-context-config.yml"
 DEFAULT_START="<!-- SPECKIT START -->"
 DEFAULT_END="<!-- SPECKIT END -->"

@@ -21,6 +21,22 @@ from tests.conftest import requires_bash
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 COMMON_SH = PROJECT_ROOT / "scripts" / "bash" / "common.sh"
 COMMON_PS = PROJECT_ROOT / "scripts" / "powershell" / "common.ps1"
+AGENT_CONTEXT_SH = (
+    PROJECT_ROOT
+    / "extensions"
+    / "agent-context"
+    / "scripts"
+    / "bash"
+    / "update-agent-context.sh"
+)
+AGENT_CONTEXT_PS = (
+    PROJECT_ROOT
+    / "extensions"
+    / "agent-context"
+    / "scripts"
+    / "powershell"
+    / "update-agent-context.ps1"
+)
 
 HAS_PWSH = shutil.which("pwsh") is not None
 _POWERSHELL = shutil.which("powershell.exe") or shutil.which("powershell")
@@ -45,6 +61,18 @@ def _make_project(root: Path, name: str) -> Path:
     return proj
 
 
+def _write_agent_context_config(project: Path, context_file: str = "AGENTS.md") -> None:
+    """Create the minimal agent-context extension config."""
+    config_dir = project / ".specify" / "extensions" / "agent-context"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "agent-context-config.yml").write_text(
+        f"context_file: {context_file}\n"
+        "context_markers:\n"
+        '  start: "<!-- SPECKIT START -->"\n'
+        '  end: "<!-- SPECKIT END -->"\n'
+    )
+
+
 def _bash(func_call: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
     """Source the real common.sh and run a function, from a given cwd/env."""
     return subprocess.run(
@@ -57,10 +85,34 @@ def _bash(func_call: str, cwd: Path, env: dict[str, str]) -> subprocess.Complete
     )
 
 
+def _bash_agent_context(cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
+    """Run the real agent-context bash update script."""
+    return subprocess.run(
+        ["bash", str(AGENT_CONTEXT_SH)],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
 def _ps(script: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
     """Dot-source the real common.ps1 and run PowerShell, from a given cwd/env."""
     return subprocess.run(
         [_PS_EXE, "-NoProfile", "-Command", f'. "{COMMON_PS}"; {script}'],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+def _ps_agent_context(cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
+    """Run the real agent-context PowerShell update script."""
+    return subprocess.run(
+        [_PS_EXE, "-NoProfile", "-File", str(AGENT_CONTEXT_PS)],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -165,6 +217,25 @@ def test_composes_with_target_feature_json(tmp_path: Path) -> None:
     assert _feature_dir_line(result.stdout) == str(web / "specs" / "004-fj")
 
 
+@requires_bash
+def test_agent_context_update_honors_init_dir(tmp_path: Path) -> None:
+    """P7: agent-context updates the target project, not the caller cwd."""
+    mono = tmp_path / "mono"
+    web = _make_project(mono / "apps", "web")
+    _write_agent_context_config(web)
+    (web / "specs" / "001-target").mkdir(parents=True)
+    (web / "specs" / "001-target" / "plan.md").write_text("# Plan\n")
+
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": "apps/web"}
+    result = _bash_agent_context(cwd=mono, env=env)
+
+    assert result.returncode == 0, result.stderr
+    content = (web / "AGENTS.md").read_text()
+    assert "<!-- SPECKIT START -->" in content
+    assert "at specs/001-target/plan.md" in content
+    assert not (mono / "AGENTS.md").exists()
+
+
 # ── Bash: negative / contract cases ─────────────────────────────────────────
 
 
@@ -236,6 +307,21 @@ def test_path_without_specify_errors_no_fallback(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "not a Spec Kit project" in result.stderr
     assert str(web) not in result.stdout
+
+
+@requires_bash
+def test_agent_context_invalid_init_dir_errors_no_fallback(tmp_path: Path) -> None:
+    """N6: agent-context must not fall back to cwd when SPECIFY_INIT_DIR is bad."""
+    cwd_proj = _make_project(tmp_path, "cwd_proj")
+    _write_agent_context_config(cwd_proj, "ROOT.md")
+    missing = tmp_path / "does_not_exist"
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": str(missing)}
+
+    result = _bash_agent_context(cwd=cwd_proj, env=env)
+
+    assert result.returncode != 0
+    assert "does not point to an existing directory" in result.stderr
+    assert not (cwd_proj / "ROOT.md").exists()
 
 
 # ── PowerShell mirror (skipped when no PowerShell, incl. CI) ─────────────────
@@ -317,6 +403,24 @@ def test_ps_composes_with_feature_directory_override(tmp_path: Path) -> None:
 
 
 @requires_pwsh
+def test_ps_agent_context_update_honors_init_dir(tmp_path: Path) -> None:
+    mono = tmp_path / "mono"
+    web = _make_project(mono / "apps", "web")
+    _write_agent_context_config(web)
+    (web / "specs" / "001-target").mkdir(parents=True)
+    (web / "specs" / "001-target" / "plan.md").write_text("# Plan\n")
+
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": "apps/web"}
+    result = _ps_agent_context(cwd=mono, env=env)
+
+    assert result.returncode == 0, result.stderr
+    content = (web / "AGENTS.md").read_text()
+    assert "<!-- SPECKIT START -->" in content
+    assert "at specs/001-target/plan.md" in content
+    assert not (mono / "AGENTS.md").exists()
+
+
+@requires_pwsh
 def test_ps_empty_string_treated_as_unset(tmp_path: Path) -> None:
     web = _make_project(tmp_path, "web")
     sub = web / "src" / "deep"
@@ -346,3 +450,17 @@ def test_ps_path_without_specify_errors_no_fallback(tmp_path: Path) -> None:
     result = _ps("Get-RepoRoot", cwd=web, env=env)
     assert result.returncode != 0
     assert "not a Spec Kit project" in result.stderr
+
+
+@requires_pwsh
+def test_ps_agent_context_invalid_init_dir_errors_no_fallback(tmp_path: Path) -> None:
+    cwd_proj = _make_project(tmp_path, "cwd_proj")
+    _write_agent_context_config(cwd_proj, "ROOT.md")
+    missing = tmp_path / "does_not_exist"
+    env = {**_clean_env(), "SPECIFY_INIT_DIR": str(missing)}
+
+    result = _ps_agent_context(cwd=cwd_proj, env=env)
+
+    assert result.returncode != 0
+    assert "does not point to an existing directory" in result.stderr
+    assert not (cwd_proj / "ROOT.md").exists()

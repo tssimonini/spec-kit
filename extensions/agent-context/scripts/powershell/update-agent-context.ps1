@@ -52,10 +52,32 @@ function Test-ConfigObject {
     return $false
 }
 
+function Resolve-ProjectRoot {
+    if ($env:SPECIFY_INIT_DIR) {
+        $initDir = $env:SPECIFY_INIT_DIR
+        if (-not [System.IO.Path]::IsPathRooted($initDir)) {
+            $initDir = Join-Path (Get-Location).Path $initDir
+        }
+        $resolved = Resolve-Path -LiteralPath $initDir -ErrorAction SilentlyContinue
+        if (-not $resolved) {
+            [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR does not point to an existing directory: $($env:SPECIFY_INIT_DIR)")
+            exit 1
+        }
+        $initRoot = $resolved.Path
+        if (-not (Test-Path -LiteralPath (Join-Path $initRoot '.specify') -PathType Container)) {
+            [Console]::Error.WriteLine("ERROR: SPECIFY_INIT_DIR is not a Spec Kit project (no .specify/ directory): $initRoot")
+            exit 1
+        }
+        return $initRoot
+    }
+
+    return (Get-Location).Path
+}
+
 $ErrorActionPreference = 'Stop'
 $DefaultStart = '<!-- SPECKIT START -->'
 $DefaultEnd   = '<!-- SPECKIT END -->'
-$ProjectRoot  = (Get-Location).Path
+$ProjectRoot  = Resolve-ProjectRoot
 $ExtConfig    = Join-Path $ProjectRoot '.specify/extensions/agent-context/agent-context-config.yml'
 
 if (-not (Test-Path -LiteralPath $ExtConfig)) {
