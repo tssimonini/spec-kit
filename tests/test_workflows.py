@@ -1018,7 +1018,6 @@ class TestGateStep:
             assert result.status == StepStatus.COMPLETED
             assert result.output["options"] == []
             assert result.output["choice"] is None
-            
     def test_interactive_prompt_renders_show_file(self, tmp_path, monkeypatch, capsys):
         from specify_cli.workflows.steps.gate import GateStep
         from specify_cli.workflows.base import StepContext, StepStatus
