@@ -72,7 +72,12 @@ class CommandStep(StepBase):
                 try:
                     from specify_cli.integrations import get_integration
                     impl = get_integration(integration)
-                    if impl is not None:
+                    if impl is None:
+                        preview_note = (
+                            f"(integration {integration!r} is not registered; using fallback invocation)"
+                        )
+                    else:
+                        invoke_str = impl.build_command_invocation(command, args_str)
                         invoke_str = impl.build_command_invocation(command, args_str)
                 except (ImportError, AttributeError, KeyError, TypeError, ValueError) as exc:
                     # ``build_command_invocation`` is optional in the
