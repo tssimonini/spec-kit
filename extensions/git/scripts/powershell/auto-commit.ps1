@@ -26,8 +26,17 @@ function Find-ProjectRoot {
     }
 }
 
-$repoRoot = Find-ProjectRoot -StartDir $PSScriptRoot
-if (-not $repoRoot) { $repoRoot = Get-Location }
+# SPECIFY_INIT_DIR (explicit project override for non-interactive / CI use) wins,
+# with the strict contract from Resolve-SpecifyInitDir (git-common.ps1): it must
+# exist and contain .specify/, else hard error with no silent fallback. Otherwise
+# keep the previous script-relative / cwd resolution unchanged.
+if ($env:SPECIFY_INIT_DIR) {
+    . (Join-Path $PSScriptRoot 'git-common.ps1')
+    $repoRoot = Resolve-SpecifyInitDir
+} else {
+    $repoRoot = Find-ProjectRoot -StartDir $PSScriptRoot
+    if (-not $repoRoot) { $repoRoot = Get-Location }
+}
 Set-Location $repoRoot
 
 # Check if git is available

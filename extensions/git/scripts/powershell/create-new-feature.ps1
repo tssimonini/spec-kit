@@ -196,8 +196,25 @@ if (-not $commonLoaded) {
     throw "Unable to locate common script file. Please ensure the Specify core scripts are installed."
 }
 
-# Resolve repository root
-if (Get-Command Get-RepoRoot -ErrorAction SilentlyContinue) {
+# A project may have an older core common.ps1 while the git extension has been
+# updated independently. In that case, fall back to the extension-local helper
+# for the SPECIFY_INIT_DIR contract instead of failing with "command not found".
+if ($env:SPECIFY_INIT_DIR -and -not (Get-Command Resolve-SpecifyInitDir -ErrorAction SilentlyContinue)) {
+    $gitCommon = Join-Path $PSScriptRoot 'git-common.ps1'
+    if (Test-Path $gitCommon) {
+        . $gitCommon
+    } else {
+        throw "SPECIFY_INIT_DIR requires Resolve-SpecifyInitDir, but git-common.ps1 was not found."
+    }
+}
+
+# Resolve repository root. SPECIFY_INIT_DIR (explicit project override for
+# non-interactive / CI use) wins, with the strict contract from
+# Resolve-SpecifyInitDir: it must exist and contain .specify/, else hard error
+# with no silent fallback to cwd or the git toplevel.
+if ($env:SPECIFY_INIT_DIR) {
+    $repoRoot = Resolve-SpecifyInitDir
+} elseif (Get-Command Get-RepoRoot -ErrorAction SilentlyContinue) {
     $repoRoot = Get-RepoRoot
 } elseif ($projectRoot) {
     $repoRoot = $projectRoot

@@ -234,8 +234,25 @@ if [ "$_common_loaded" != "true" ]; then
     exit 1
 fi
 
-# Resolve repository root
-if type get_repo_root >/dev/null 2>&1; then
+# A project may have an older core common.sh while the git extension has been
+# updated independently. In that case, fall back to the extension-local helper
+# for the SPECIFY_INIT_DIR contract instead of failing with "command not found".
+if [ -n "${SPECIFY_INIT_DIR:-}" ] && ! type resolve_specify_init_dir >/dev/null 2>&1; then
+    if [ -f "$SCRIPT_DIR/git-common.sh" ]; then
+        source "$SCRIPT_DIR/git-common.sh"
+    else
+        echo "Error: SPECIFY_INIT_DIR requires resolve_specify_init_dir, but git-common.sh was not found." >&2
+        exit 1
+    fi
+fi
+
+# Resolve repository root. SPECIFY_INIT_DIR (explicit project override for
+# non-interactive / CI use) wins, with the strict contract from
+# resolve_specify_init_dir: it must exist and contain .specify/, else hard error
+# with no silent fallback to cwd or the git toplevel.
+if [ -n "${SPECIFY_INIT_DIR:-}" ]; then
+    REPO_ROOT=$(resolve_specify_init_dir) || exit 1
+elif type get_repo_root >/dev/null 2>&1; then
     REPO_ROOT=$(get_repo_root)
 elif git rev-parse --show-toplevel >/dev/null 2>&1; then
     REPO_ROOT=$(git rev-parse --show-toplevel)

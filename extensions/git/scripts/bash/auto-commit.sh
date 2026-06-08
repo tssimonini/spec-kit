@@ -28,7 +28,16 @@ _find_project_root() {
     return 1
 }
 
-REPO_ROOT=$(_find_project_root "$SCRIPT_DIR") || REPO_ROOT="$(pwd)"
+# SPECIFY_INIT_DIR (explicit project override for non-interactive / CI use) wins,
+# with the strict contract from resolve_specify_init_dir (git-common.sh): it must
+# exist and contain .specify/, else hard error with no silent fallback. Otherwise
+# keep the previous script-relative / cwd resolution unchanged.
+if [ -n "${SPECIFY_INIT_DIR:-}" ]; then
+    source "$SCRIPT_DIR/git-common.sh"
+    REPO_ROOT=$(resolve_specify_init_dir) || exit 1
+else
+    REPO_ROOT=$(_find_project_root "$SCRIPT_DIR") || REPO_ROOT="$(pwd)"
+fi
 cd "$REPO_ROOT"
 
 # Check if git is available
