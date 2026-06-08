@@ -183,13 +183,13 @@ def handle_vscode_settings(sub_item, dest_file, rel_path, verbose=False, tracker
             else:
                 log("Skipped merge (preserved existing settings)", "yellow")
         else:
-            shutil.copy2(sub_item, dest_file)
+            shutil.copyfile(sub_item, dest_file)
             log("Copied (no existing settings.json):", "blue")
 
     except Exception as e:
         log(f"Warning: Could not merge settings: {e}", "yellow")
         if not dest_file.exists():
-            shutil.copy2(sub_item, dest_file)
+            shutil.copyfile(sub_item, dest_file)
 
 
 def merge_json_files(existing_path: Path, new_content: Any, verbose: bool = False) -> dict[str, Any] | None:
@@ -270,6 +270,24 @@ def merge_json_files(existing_path: Path, new_content: Any, verbose: bool = Fals
         console.print(f"[cyan]Merged JSON file:[/cyan] {existing_path.name}")
 
     return merged
+
+
+def ensure_writable_tree(path: Path) -> None:
+    """Add owner write+execute to every directory under path.
+
+    shutil.copytree always calls copystat() on directories, propagating
+    read-only bits from any read-only source. Call this after copytree to
+    guarantee destination directories accept writes regardless of source
+    permissions.
+    """
+    if os.name == "nt":
+        return
+    for dirpath, _, _ in os.walk(path):
+        dp = Path(dirpath)
+        try:
+            dp.chmod(dp.stat().st_mode | 0o300)
+        except OSError:
+            pass
 
 
 def _display_project_path(project_root: Path, path: str | Path) -> str:
