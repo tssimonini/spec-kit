@@ -269,6 +269,20 @@ def _resolve_integration_options(
     )
 
 
+def _backfill_agent_context(project_root: Path) -> None:
+    """Install the bundled agent-context extension if it is missing.
+
+    Shared by integration install/switch/upgrade so projects that predate the
+    extension get it registered instead of being left with an inert config.
+    Non-fatal: a failure is surfaced as a warning, never raised.
+    """
+    from ..extensions import ensure_agent_context_extension
+
+    status, detail = ensure_agent_context_extension(project_root)
+    if status not in ("installed", "already-installed"):
+        console.print(f"[yellow]agent-context: {detail}[/yellow]")
+
+
 def _update_init_options_for_integration(
     project_root: Path,
     integration: Any,
@@ -375,6 +389,7 @@ def _set_default_integration(
 
     _write_integration_json(project_root, key, installed_keys, settings)
     _update_init_options_for_integration(project_root, integration, script_type=resolved_script)
+    _backfill_agent_context(project_root)
 
 
 def _set_default_integration_or_exit(*args: Any, **kwargs: Any) -> None:

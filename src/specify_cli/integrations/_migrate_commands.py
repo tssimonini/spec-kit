@@ -20,6 +20,7 @@ from ._commands import integration_app
 from ._helpers import (
     _MANIFEST_READ_ERRORS,
     _SharedTemplateRefreshError,
+    _backfill_agent_context,
     _clear_init_options_for_integration,
     _cli_error_detail,
     _cli_phase_label,
@@ -92,6 +93,7 @@ def integration_switch(
                 "shared infrastructure refreshed."
             )
             raise typer.Exit(0)
+        _backfill_agent_context(project_root)
         console.print(f"[yellow]Integration '{target}' is already the default integration. Nothing to switch.[/yellow]")
         raise typer.Exit(0)
 
@@ -467,6 +469,10 @@ def integration_upgrade(
             _update_init_options_for_integration(project_root, integration, script_type=selected_script)
         else:
             _refresh_init_options_speckit_version(project_root)
+
+        # Back-fill the bundled agent-context extension for projects that
+        # predate it (init is otherwise the only path that installs it).
+        _backfill_agent_context(project_root)
     except Exception as exc:
         # Don't teardown — setup overwrites in-place, so teardown would
         # delete files that were working before the upgrade.  Just report.

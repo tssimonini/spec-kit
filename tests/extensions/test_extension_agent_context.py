@@ -453,3 +453,68 @@ class TestCorruptExtensionConfig:
         start, end = i._resolve_context_markers(tmp_path)
         assert start == IntegrationBase.CONTEXT_MARKER_START
         assert end == IntegrationBase.CONTEXT_MARKER_END
+
+
+class TestEnsureAgentContextExtension:
+    """The shared back-fill helper installs + registers the extension once."""
+
+    def _registered(self, project_root: Path) -> bool:
+        from specify_cli.extensions import ExtensionManager
+
+        return ExtensionManager(project_root).registry.is_installed("agent-context")
+
+    def test_installs_and_registers_when_missing(self, tmp_path):
+        from specify_cli.extensions import ensure_agent_context_extension
+
+        assert not self._registered(tmp_path)
+        status, _ = ensure_agent_context_extension(tmp_path)
+        assert status == "installed"
+        assert self._registered(tmp_path)
+        # The full package is materialized, not just the config file.
+        ext_dir = tmp_path / ".specify" / "extensions" / "agent-context"
+        assert (ext_dir / "extension.yml").is_file()
+
+    def test_idempotent_when_already_installed(self, tmp_path):
+        from specify_cli.extensions import ensure_agent_context_extension
+
+        first, _ = ensure_agent_context_extension(tmp_path)
+        assert first == "installed"
+        second, detail = ensure_agent_context_extension(tmp_path)
+        assert second == "already-installed"
+        assert detail == "already installed"
+        assert self._registered(tmp_path)
+
+    def test_preserves_existing_config_across_backfill(self, tmp_path):
+        """A config written before the extension exists (e.g. by an integration
+        command) must survive install_from_directory's rmtree+copytree, which
+        would otherwise reset context_file to the bundled template's empty value.
+        """
+        from specify_cli.extensions import ensure_agent_context_extension
+
+        _write_ext_config(
+            tmp_path,
+            context_file="CLAUDE.md",
+            context_markers={"start": "<!-- A -->", "end": "<!-- B -->"},
+        )
+        status, _ = ensure_agent_context_extension(tmp_path)
+        assert status == "installed"
+        assert self._registered(tmp_path)
+        cfg = _load_agent_context_config(tmp_path)
+        assert cfg["context_file"] == "CLAUDE.md"
+        assert cfg["context_markers"] == {"start": "<!-- A -->", "end": "<!-- B -->"}
+
+    def test_existing_config_restored_when_install_fails(self, monkeypatch, tmp_path):
+        """install_from_directory rmtree's the dir before copying; if it then
+        raises, the caller's config must still be restored, not destroyed.
+        """
+        import specify_cli.extensions as ext
+
+        _write_ext_config(tmp_path, context_file="CLAUDE.md")
+        monkeypatch.setattr(
+            ext.ExtensionManager,
+            "install_from_directory",
+            lambda *a, **k: (_ for _ in ()).throw(OSError("disk full mid-copy")),
+        )
+        status, _ = ext.ensure_agent_context_extension(tmp_path)
+        assert status == "error"
+        assert _load_agent_context_config(tmp_path)["context_file"] == "CLAUDE.md"

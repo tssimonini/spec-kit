@@ -1729,6 +1729,61 @@ class ExtensionManager:
             return None
 
 
+def ensure_agent_context_extension(
+    project_root: Path,
+    *,
+    version: str | None = None,
+) -> tuple[str, str]:
+    """Install and register the bundled ``agent-context`` extension if missing.
+
+    Idempotent back-fill shared by every command that manages the agent-context
+    config (``init`` and ``integration install``/``switch``/``upgrade``), so a
+    project that predates the extension — or where a prior install was skipped —
+    gets it registered instead of being left with an inert config file.
+
+    Returns a ``(status, detail)`` tuple where *status* is one of
+    ``"already-installed"``, ``"installed"``, ``"missing-bundle"`` or
+    ``"error"`` and *detail* is a short human-readable message. Never raises.
+    """
+    from ._assets import _locate_bundled_extension, get_speckit_version
+
+    try:
+        manager = ExtensionManager(project_root)
+        if manager.registry.is_installed("agent-context"):
+            return "already-installed", "already installed"
+        bundled = _locate_bundled_extension("agent-context")
+        if bundled is None:
+            return (
+                "missing-bundle",
+                f"bundled extension not found — installation may be incomplete. "
+                f"Run: {REINSTALL_COMMAND}",
+            )
+        # Preserve any pre-existing config: install_from_directory rmtree's the
+        # extension dir and copies the bundled template (which has an empty
+        # context_file and default markers), so a config already written by a
+        # caller — e.g. _update_init_options_for_integration — would be reset.
+        from . import (
+            _AGENT_CTX_EXT_CONFIG,
+            _load_agent_context_config,
+            _save_agent_context_config,
+        )
+        cfg_path = project_root / _AGENT_CTX_EXT_CONFIG
+        prev_config = _load_agent_context_config(project_root) if cfg_path.exists() else None
+        try:
+            manager.install_from_directory(bundled, version or get_speckit_version())
+        finally:
+            # Restore the pre-existing config even if install failed mid-way:
+            # install_from_directory rmtree's the extension dir before copying,
+            # so an error after that point would otherwise leave the caller's
+            # config permanently destroyed.
+            if prev_config is not None:
+                _save_agent_context_config(project_root, prev_config)
+        return "installed", "extension installed"
+    except Exception as exc:
+        detail = str(exc).replace("\n", " ").strip()
+        return "error", f"extension install failed: {detail[:120]}"
+
+
 def version_satisfies(current: str, required: str) -> bool:
     """Check if current version satisfies required version specifier.
 

@@ -20,6 +20,7 @@ from ..integration_state import (
 from ._commands import integration_app
 from ._helpers import (
     _MANIFEST_READ_ERRORS,
+    _backfill_agent_context,
     _clear_init_options_for_integration,
     _cli_error_detail,
     _cli_phase_label,
@@ -161,6 +162,10 @@ def integration_install(
             _update_init_options_for_integration(project_root, integration, script_type=selected_script)
         else:
             _refresh_init_options_speckit_version(project_root)
+
+        # Back-fill the bundled agent-context extension for projects that
+        # predate it (init is otherwise the only path that installs it).
+        _backfill_agent_context(project_root)
 
     except Exception as exc:
         # Attempt rollback of any files written by setup
