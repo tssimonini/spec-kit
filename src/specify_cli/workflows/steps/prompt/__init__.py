@@ -52,22 +52,49 @@ class PromptStep(StepBase):
         if model and isinstance(model, str) and "{{" in model:
             model = evaluate_expression(model, context)
 
-        # Attempt CLI dispatch
-        dispatch_result = self._try_dispatch(
-            prompt, integration, model, context
-        )
-
         output: dict[str, Any] = {
             "prompt": prompt,
             "integration": integration,
             "model": model,
         }
 
+        # Dry-run: render the resolved prompt + integration/model as a
+        # preview so the operator can see what would be dispatched
+        # without invoking the CLI. Mirrors CommandStep's dry-run
+        # contract (executed=False, dry_run=True, dry_run_message set).
+        if context.dry_run:
+            output["dispatched"] = False
+            output["dry_run"] = True
+            output["executed"] = False
+            output["exit_code"] = 0
+            output["stdout"] = ""
+            output["stderr"] = ""
+            message_body = (
+                f"[DRY RUN] Prompt: {prompt}\n"
+                f"          Integration: {integration}\n"
+                f"          Model: {model}\n"
+                f"          (AI invocation skipped — use without --dry-run to execute)"
+            )
+            output["message"] = message_body
+            output["dry_run_message"] = message_body
+            return StepResult(
+                status=StepStatus.COMPLETED,
+                output=output,
+            )
+
+        # Attempt CLI dispatch
+        dispatch_result = self._try_dispatch(
+            prompt, integration, model, context
+        )
+
         if dispatch_result is not None:
             output["exit_code"] = dispatch_result["exit_code"]
             output["stdout"] = dispatch_result["stdout"]
             output["stderr"] = dispatch_result["stderr"]
             output["dispatched"] = True
+            # Real run — executed=True so downstream templates can
+            # reliably key on `{{ steps.<id>.output.executed }}`.
+            output["executed"] = True
             if dispatch_result["exit_code"] != 0:
                 return StepResult(
                     status=StepStatus.FAILED,
@@ -84,6 +111,7 @@ class PromptStep(StepBase):
         else:
             output["exit_code"] = 1
             output["dispatched"] = False
+            output["executed"] = False
             return StepResult(
                 status=StepStatus.FAILED,
                 output=output,

@@ -132,6 +132,11 @@ class CommandStep(StepBase):
             output["stdout"] = dispatch_result["stdout"]
             output["stderr"] = dispatch_result["stderr"]
             output["dispatched"] = True
+            # Real run — executed=True so downstream templates can
+            # reliably key on `{{ steps.<id>.output.executed }}`.
+            # The dry-run branch sets executed=False; the no-dispatch
+            # branch below sets it False as well.
+            output["executed"] = True
             if dispatch_result["exit_code"] != 0:
                 return StepResult(
                     status=StepStatus.FAILED,
@@ -145,6 +150,7 @@ class CommandStep(StepBase):
         else:
             output["exit_code"] = 1
             output["dispatched"] = False
+            output["executed"] = False
             return StepResult(
                 status=StepStatus.FAILED,
                 output=output,

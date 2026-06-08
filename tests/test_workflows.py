@@ -842,6 +842,41 @@ class TestPromptStep:
         assert result.status == StepStatus.COMPLETED
         assert result.output["dispatched"] is True
         assert result.output["exit_code"] == 0
+        # Real-run branch must set executed=True so downstream
+        # ``{{ steps.<id>.output.executed }}`` resolves to truthy.
+        assert result.output["executed"] is True
+
+    def test_dry_run_prompt_short_circuits(self, tmp_path):
+        """PromptStep must honor ``context.dry_run`` — the same contract
+        as CommandStep / GateStep. Without this, a workflow with
+        ``type: prompt`` makes real AI calls even in dry-run mode."""
+        from specify_cli.workflows.steps.prompt import PromptStep
+        from specify_cli.workflows.base import StepContext, StepStatus
+
+        step = PromptStep()
+        ctx = StepContext(
+            inputs={"file": "auth.py"},
+            default_integration="claude",
+            project_root=str(tmp_path),
+            dry_run=True,
+        )
+        config = {
+            "id": "review",
+            "type": "prompt",
+            "prompt": "Review {{ inputs.file }} for security issues",
+        }
+        result = step.execute(config, ctx)
+
+        assert result.status == StepStatus.COMPLETED
+        assert result.output["dry_run"] is True
+        assert result.output["executed"] is False
+        assert result.output["dispatched"] is False
+        assert result.output["exit_code"] == 0
+        # The dry-run preview lives on both message and dry_run_message.
+        assert "DRY RUN" in result.output["message"]
+        assert result.output["dry_run_message"] == result.output["message"]
+        # The rendered prompt must surface in the preview.
+        assert "auth.py" in result.output["message"]
 
     def test_validate_missing_prompt(self):
         from specify_cli.workflows.steps.prompt import PromptStep

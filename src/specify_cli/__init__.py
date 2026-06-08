@@ -2865,8 +2865,13 @@ def workflow_run(
     if state.status.value == "paused":
         console.print(f"\nResume with: [cyan]specify workflow resume {state.run_id}[/cyan]")
 
-    # Print dry-run step outputs so the user sees rendered command details
-    if dry_run and state.status.value == "completed":
+    # Print dry-run step outputs so the user sees rendered command details.
+    # The dry-run preview loop runs regardless of the run's final status
+    # (completed / failed / paused) — when a step throws during template
+    # resolution, the previously-resolved dry-run previews are the
+    # most useful debug signal we can offer, and the user would
+    # otherwise lose them.
+    if dry_run:
         for step_id, step_data in state.step_results.items():
             output = step_data.get("output", {})
             if output.get("dry_run"):
