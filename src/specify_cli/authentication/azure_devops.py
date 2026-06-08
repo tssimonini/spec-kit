@@ -113,7 +113,10 @@ class AzureDevOpsAuth(AuthProvider):
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         try:
-            from specify_cli._download_security import read_response_limited
+            from specify_cli._download_security import (
+                MAX_JSON_METADATA_BYTES,
+                read_response_limited,
+            )
             from specify_cli.authentication.http import _StripAuthOnRedirect
 
             # A 307/308 redirect preserves the POST body, which carries the
@@ -125,6 +128,7 @@ class AzureDevOpsAuth(AuthProvider):
                 payload = _json.loads(
                     read_response_limited(
                         resp,
+                        max_bytes=MAX_JSON_METADATA_BYTES,
                         error_type=_TokenResponseTooLarge,
                         label="Azure DevOps token response",
                     ).decode("utf-8")

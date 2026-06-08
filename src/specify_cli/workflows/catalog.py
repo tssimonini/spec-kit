@@ -19,7 +19,7 @@ from typing import Any
 
 import yaml
 
-from specify_cli._download_security import read_response_limited
+from specify_cli._download_security import MAX_JSON_CATALOG_BYTES, read_response_limited
 
 
 # ---------------------------------------------------------------------------
@@ -348,6 +348,7 @@ class WorkflowCatalog:
                 data = json.loads(
                     read_response_limited(
                         resp,
+                        max_bytes=MAX_JSON_CATALOG_BYTES,
                         error_type=WorkflowCatalogError,
                         label="workflow catalog",
                     ).decode("utf-8")

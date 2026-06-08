@@ -25,6 +25,7 @@ from packaging import version as pkg_version
 from packaging.specifiers import SpecifierSet, InvalidSpecifier
 
 from ._download_security import (
+    MAX_JSON_CATALOG_BYTES,
     read_response_limited,
     safe_extract_zip,
     verify_sha256,
@@ -2022,6 +2023,7 @@ class ExtensionCatalog(CatalogStackBase):
                 catalog_data = json.loads(
                     read_response_limited(
                         response,
+                        max_bytes=MAX_JSON_CATALOG_BYTES,
                         error_type=ExtensionError,
                         label=f"extension catalog {entry.url}",
                     )
@@ -2144,6 +2146,7 @@ class ExtensionCatalog(CatalogStackBase):
                 catalog_data = json.loads(
                     read_response_limited(
                         response,
+                        max_bytes=MAX_JSON_CATALOG_BYTES,
                         error_type=ExtensionError,
                         label=f"extension catalog {catalog_url}",
                     )

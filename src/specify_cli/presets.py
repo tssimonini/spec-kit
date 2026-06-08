@@ -27,6 +27,7 @@ from packaging import version as pkg_version
 from packaging.specifiers import SpecifierSet, InvalidSpecifier
 
 from ._download_security import (
+    MAX_JSON_CATALOG_BYTES,
     read_response_limited,
     safe_extract_zip,
     verify_sha256,
@@ -2092,6 +2093,7 @@ class PresetCatalog:
                 catalog_data = json.loads(
                     read_response_limited(
                         response,
+                        max_bytes=MAX_JSON_CATALOG_BYTES,
                         error_type=PresetError,
                         label=f"preset catalog {entry.url}",
                     )
@@ -2191,6 +2193,7 @@ class PresetCatalog:
                 catalog_data = json.loads(
                     read_response_limited(
                         response,
+                        max_bytes=MAX_JSON_CATALOG_BYTES,
                         error_type=PresetError,
                         label=f"preset catalog {catalog_url}",
                     )

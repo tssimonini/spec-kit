@@ -29,7 +29,7 @@ import typer
 from packaging.version import InvalidVersion, Version
 
 from ._console import console
-from ._download_security import read_response_limited
+from ._download_security import MAX_JSON_METADATA_BYTES, read_response_limited
 
 GITHUB_API_LATEST = "https://api.github.com/repos/github/spec-kit/releases/latest"
 _RESOLUTION_FAILURE_OFFLINE = "offline or timeout"
@@ -123,7 +123,7 @@ def _fetch_latest_release_tag() -> tuple[str | None, str | None]:
             payload = json.loads(
                 read_response_limited(
                     resp,
-                    max_bytes=1024 * 1024,
+                    max_bytes=MAX_JSON_METADATA_BYTES,
                     label="GitHub latest release",
                 ).decode("utf-8")
             )
